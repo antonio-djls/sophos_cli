@@ -1,0 +1,12 @@
+# Mesmo conteúdo do CSV, em YAML (aceita também um mapeamento com chave "hosts:")
+- name: Server1
+  ip: 10.0.0.5
+- name: LAN-Filial01
+  network: 192.168.10.0
+  mask: 255.255.255.0
+- name: Faixa-DHCP
+  start_ip: 10.0.0.100
+  end_ip: 10.0.0.200
+- name: Lista-DNS
+  ip_list: [8.8.8.8, 1.1.1.1]
+  groups: [Servidores-DNS]

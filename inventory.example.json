@@ -1,0 +1,29 @@
+{
+  "defaults": {
+    "port": 4444,
+    "username": "apiadmin",
+    "password": "env:SOPHOS_PASSWORD"
+  },
+  "groups": {
+    "Regiao Norte": {
+      "firewalls": [
+        { "name": "FW-Manaus", "host": "10.1.0.1" },
+        { "name": "FW-Belem", "host": "10.2.0.1" }
+      ],
+      "groups": {
+        "Amazonas-Interior": {
+          "firewalls": [
+            { "name": "FW-Parintins", "host": "10.1.5.1", "username": "admin2" }
+          ]
+        }
+      }
+    },
+    "Regiao Sul": {
+      "username": "apiadmin-sul",
+      "firewalls": [
+        { "name": "FW-POA", "host": "10.9.0.1" },
+        { "name": "FW-Floripa", "host": "10.9.1.1", "port": 4445 }
+      ]
+    }
+  }
+}

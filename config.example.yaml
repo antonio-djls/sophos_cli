@@ -1,0 +1,22 @@
+# Exemplo de configuração do sophosfw.
+# Copie para ./sophosfw.yaml ou ~/.config/sophosfw/config.yaml
+# e selecione o perfil com --profile (padrão: "default").
+
+default:
+  host: 192.168.1.1        # IP/hostname do firewall
+  port: 4444               # porta HTTPS do admin (System > Administration)
+  username: apiadmin
+  # Melhor prática: não gravar a senha aqui. Use uma destas opções:
+  #   password: env:SOPHOS_LAB_PASSWORD   # lê da variável de ambiente
+  #   (ou deixe sem password: a CLI pergunta na hora, sem eco)
+  # password: minha-senha              # possível, mas evite
+  verify_ssl: false        # firewalls normalmente usam certificado autoassinado
+  # ca_cert: /caminho/ca.pem           # com verify_ssl: true e CA própria
+  # api_version: "2200.1"
+  # timeout: 30
+
+# Outros firewalls como perfis extras:
+# matriz:
+#   host: 10.10.0.1
+#   username: apiadmin
+#   password: env:SOPHOS_MATRIZ_PASSWORD
