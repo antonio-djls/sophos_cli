@@ -11,6 +11,7 @@ Exemplos:
 from __future__ import annotations
 
 import getpass
+import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -19,7 +20,9 @@ from xml.etree import ElementTree as ET
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
+from typer.core import TyperOption
 
 from . import __version__, bulk
 from . import xml_builder as xb
@@ -159,7 +162,9 @@ def main(
 
 
 def _fail(message: str, code: int) -> "typer.Exit":
-    err_console.print(f"[bold red]erro:[/bold red] {message}")
+    # escape(): a mensagem pode conter colchetes (ex.: '[/PORTA_ORIGEM]'),
+    # que o Rich interpretaria como tags de markup.
+    err_console.print(f"[bold red]erro:[/bold red] {escape(message)}")
     return typer.Exit(code)
 
 
@@ -250,10 +255,10 @@ def _execute_batch(ctx: typer.Context, items: List[tuple]) -> None:
     if state.dry_run:
         for entry, client in clients:
             if multi:
-                console.rule(_fw_label(entry, client))
+                console.rule(escape(_fw_label(entry, client)))
             for label, block in items:
                 if label:
-                    console.print(f"[bold]{label}[/bold]")
+                    console.print(f"[bold]{escape(label)}[/bold]")
                 _print_xml(client.build_request_xml(block))
                 console.print("\n[bold]curl equivalente:[/bold]")
                 console.print(client.curl_command(block), soft_wrap=True)
@@ -268,20 +273,20 @@ def _execute_batch(ctx: typer.Context, items: List[tuple]) -> None:
                 rows.append((fw_name, client.host, label, "pulado (alvo inacessível)", False))
                 continue
             if multi:
-                console.rule(f"{_fw_label(entry, client)}{' — ' + label if label else ''}")
+                console.rule(escape(f"{_fw_label(entry, client)}{' — ' + label if label else ''}"))
             try:
                 response = client.send(block)
             except AuthenticationError as exc:
                 if not multi:
                     raise _fail(str(exc), EXIT_AUTH)
-                err_console.print(f"[bold red]{fw_name}[/bold red]: {exc}")
+                err_console.print(f"[bold red]{escape(fw_name)}[/bold red]: {escape(str(exc))}")
                 rows.append((fw_name, client.host, label, "falha de autenticação", False))
                 aborted = True
                 continue
             except ConnectionFailure as exc:
                 if not multi:
                     raise _fail(str(exc), EXIT_CONNECTION)
-                err_console.print(f"[bold red]{fw_name}[/bold red]: {exc}")
+                err_console.print(f"[bold red]{escape(fw_name)}[/bold red]: {escape(str(exc))}")
                 rows.append((fw_name, client.host, label, "falha de conexão", False))
                 aborted = True
                 continue
@@ -291,7 +296,8 @@ def _execute_batch(ctx: typer.Context, items: List[tuple]) -> None:
             if errors:
                 for status in errors:
                     err_console.print(
-                        f"[bold red]{status.entity}[/bold red]: [{status.code}] {status.message}"
+                        f"[bold red]{escape(status.entity)}[/bold red]: "
+                        f"{escape(f'[{status.code}] {status.message}')}"
                     )
                 rows.append(
                     (fw_name, client.host, label,
@@ -320,7 +326,7 @@ def _print_summary(rows: List[tuple]) -> None:
     table.add_column("Resultado")
     for fw_name, host, label, result, ok in rows:
         style = "green" if ok else "red"
-        table.add_row(fw_name, host, label or "-", f"[{style}]{result}[/{style}]")
+        table.add_row(fw_name, host, label or "-", f"[{style}]{escape(result)}[/{style}]")
     console.print(table)
 
 
@@ -329,7 +335,8 @@ def _exit_by_status(response: APIResponse) -> None:
     if errors:
         for status in errors:
             err_console.print(
-                f"[bold red]{status.entity}[/bold red]: [{status.code}] {status.message}"
+                f"[bold red]{escape(status.entity)}[/bold red]: "
+                f"{escape(f'[{status.code}] {status.message}')}"
             )
         raise typer.Exit(EXIT_API_ERROR)
 
@@ -670,7 +677,7 @@ def service_create(
         ...,
         "--detail",
         "-d",
-        help='PROTOCOLO/PORTA_DESTINO[/PORTA_ORIGEM], ex.: TCP/443 ou UDP/53 ou TCP/8080:8090 (repita para vários).',
+        help='PROTOCOLO/PORTA_DESTINO\\[/PORTA_ORIGEM], ex.: TCP/443 ou UDP/53 ou TCP/8080:8090 (repita para vários).',
     ),
     update: bool = typer.Option(False, "--update", help="Usa operation=update em vez de add."),
 ):
@@ -1071,5 +1078,61 @@ def vpn_connection_disconnect(ctx: typer.Context, name: str = typer.Argument(...
     _vpn_action(ctx, "disconnect", name)
 
 
+# ----------------------------------------------------------------------
+# Entrada da CLI
+# ----------------------------------------------------------------------
+
+# Uma opção que espera valor consome o token seguinte mesmo que ele seja
+# outra opção (ex.: `--host --help` usa "--help" como hostname). Nenhum
+# valor legítimo aqui (host, nome de objeto, serviço...) tem cara de flag,
+# então rejeitamos com uma mensagem melhor que um erro da API.
+_FLAG_LIKE = re.compile(r"^-{1,2}[A-Za-z]")
+
+
+def _guard_flag_like(original_callback):
+    def callback(ctx, param, value):
+        def check(v):
+            if isinstance(v, str) and _FLAG_LIKE.match(v):
+                raise typer.BadParameter(
+                    f"{v!r} parece uma opção, não um valor. Se queria ajuda, "
+                    "use --help sozinho ou após um comando, ex.: "
+                    f"'{ctx.command_path} --help'."
+                )
+            return v
+
+        if isinstance(value, (list, tuple)):
+            value = type(value)(check(v) for v in value)
+        else:
+            value = check(value)
+        if original_callback is not None:
+            return original_callback(ctx, param, value)
+        return value
+
+    return callback
+
+
+def _harden(command) -> None:
+    for param in command.params:
+        if (
+            isinstance(param, TyperOption)
+            and not param.is_flag
+            and param.type.name in ("text", "path")
+        ):
+            param.callback = _guard_flag_like(param.callback)
+    for sub in getattr(command, "commands", {}).values():
+        _harden(sub)
+
+
+def build_cli():
+    """Comando (Click) da aplicação, com a proteção contra valores tipo-flag."""
+    command = typer.main.get_command(app)
+    _harden(command)
+    return command
+
+
+def run() -> None:
+    build_cli()(prog_name="sophosfw")
+
+
 if __name__ == "__main__":
-    app()
+    run()
