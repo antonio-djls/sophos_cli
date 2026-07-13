@@ -22,7 +22,7 @@ sophosfw --dry-run vpn connection create ...           # audita o XML sem enviar
 API (`get`/`set`/`remove`/`raw`); helpers para IP Hosts (IP único, rede, faixa
 e lista), FQDN Hosts, MAC Hosts, serviços TCP/UDP e grupos de hosts/serviços;
 VPN IPsec (perfis/políticas, conexões site-to-site com chave pré-compartilhada
-e ações de túnel: activate/deactivate/connect/disconnect); inventário JSON de
+e ações de túnel: activate/deactivate/connect/disconnect); rotas SD-WAN por gateway ou por perfil; inventário JSON de
 múltiplos firewalls com grupos hierárquicos e herança de opções (`--target`);
 importação em massa de IP Hosts via CSV/YAML; configuração por argumentos,
 variáveis de ambiente ou YAML com perfis; `--dry-run` que mostra o XML e o
@@ -178,6 +178,22 @@ sophosfw -t all --dry-run iphost import hosts.yaml # só mostra os XMLs
 Formatos em `examples/hosts.example.csv` e `examples/hosts.example.yaml`:
 colunas `name` + uma forma (`ip` | `network`+`mask` | `start_ip`+`end_ip` |
 `ip_list`), opcionais `ip_family` e `groups`. No CSV, listas usam `;`.
+
+### Rotas SD-WAN
+
+```bash
+# Por gateway (LinkSelection SelectGateways); "WANLinkLoadBalance" balanceia
+# entre os gateways ativos. Redes/serviços são NOMES de objetos existentes.
+sophosfw sdwan route create --name Filial-Internet \
+  --gateway GW-Fibra --backup-gateway GW-4G \
+  --source-network LAN_Filial --destination-network Any_IPv4 --service HTTPS
+
+# Por perfil SD-WAN já existente (LinkSelection SelectSDWANProfile)
+sophosfw sdwan route create --name VoIP --profile Perfil-VoIP --healthcheck
+
+sophosfw sdwan route list
+sophosfw sdwan route delete Filial-Internet
+```
 
 ### VPN IPsec
 

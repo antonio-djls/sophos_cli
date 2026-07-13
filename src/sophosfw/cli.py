@@ -25,7 +25,7 @@ from . import __version__, bulk
 from . import xml_builder as xb
 from .client import APIResponse, SophosFirewallClient
 from .config import Settings, load_settings
-from .entities import network, services, vpn
+from .entities import network, routing, services, vpn
 from .inventory import FirewallEntry, Inventory
 from .exceptions import (
     APIError,
@@ -55,6 +55,10 @@ vpn_connection_app = typer.Typer(no_args_is_help=True, help="Conexões IPsec (VP
 vpn_app.add_typer(vpn_policy_app, name="policy")
 vpn_app.add_typer(vpn_connection_app, name="connection")
 
+sdwan_app = typer.Typer(no_args_is_help=True, help="SD-WAN: rotas por política (SDWANPolicyRoute).")
+sdwan_route_app = typer.Typer(no_args_is_help=True, help="Rotas SD-WAN.")
+sdwan_app.add_typer(sdwan_route_app, name="route")
+
 iphost_app = typer.Typer(no_args_is_help=True, help="Objetos IP Host (IP, rede, faixa, lista).")
 fqdn_app = typer.Typer(no_args_is_help=True, help="Objetos FQDN Host.")
 machost_app = typer.Typer(no_args_is_help=True, help="Objetos MAC Host.")
@@ -63,6 +67,7 @@ hostgroup_app = typer.Typer(no_args_is_help=True, help="Grupos de IP Hosts.")
 servicegroup_app = typer.Typer(no_args_is_help=True, help="Grupos de serviços.")
 
 app.add_typer(vpn_app, name="vpn")
+app.add_typer(sdwan_app, name="sdwan")
 app.add_typer(iphost_app, name="iphost")
 app.add_typer(fqdn_app, name="fqdn")
 app.add_typer(machost_app, name="machost")
@@ -770,6 +775,93 @@ def servicegroup_list(
 def servicegroup_delete(ctx: typer.Context, name: str = typer.Argument(..., help="Name do grupo.")):
     """Remove um grupo de serviços pelo Name."""
     _execute(ctx, xb.build_remove(services.SERVICEGROUP_ENTITY, name))
+
+
+# ----------------------------------------------------------------------
+# SD-WAN
+# ----------------------------------------------------------------------
+
+
+@sdwan_route_app.command("create")
+def sdwan_route_create(
+    ctx: typer.Context,
+    name: str = typer.Option(..., "--name", help="Nome da rota SD-WAN."),
+    gateway: Optional[str] = typer.Option(
+        None, "--gateway", help='Gateway primário, ou "WANLinkLoadBalance" para balancear.'
+    ),
+    backup_gateway: Optional[str] = typer.Option(
+        None, "--backup-gateway", help="Gateway de contingência (só com --gateway)."
+    ),
+    profile: Optional[str] = typer.Option(
+        None, "--profile", help="Perfil SD-WAN a usar (alternativa a --gateway)."
+    ),
+    source_network: List[str] = typer.Option(
+        [], "--source-network", help="Objeto de rede de origem (repita para vários)."
+    ),
+    destination_network: List[str] = typer.Option(
+        [], "--destination-network", help="Objeto de rede de destino (repita para vários)."
+    ),
+    service: List[str] = typer.Option(
+        [], "--service", help="Serviço cujo tráfego será roteado (repita para vários)."
+    ),
+    user: List[str] = typer.Option(
+        [], "--user", help="Usuário/grupo cujo tráfego será roteado (repita para vários)."
+    ),
+    application: List[str] = typer.Option(
+        [], "--application", help="Objeto de aplicação (repita para vários)."
+    ),
+    description: Optional[str] = typer.Option(None, "--description", help="Descrição."),
+    ip_family: str = typer.Option("IPv4", "--ip-family", help="IPv4 ou IPv6."),
+    interface: Optional[str] = typer.Option(
+        None, "--interface", help="Interface de entrada dos pacotes."
+    ),
+    dscp: Optional[str] = typer.Option(None, "--dscp", help="Valor DSCP a casar com a rota."),
+    healthcheck: Optional[bool] = typer.Option(
+        None, "--healthcheck/--no-healthcheck", help="Liga/desliga a rota quando todos os gateways caem."
+    ),
+    update: bool = typer.Option(False, "--update", help="Usa operation=update em vez de add."),
+):
+    """Cria (ou atualiza) uma rota SD-WAN por gateway ou por perfil SD-WAN."""
+    try:
+        fields = routing.sdwan_route(
+            name=name,
+            gateway=gateway,
+            backup_gateway=backup_gateway,
+            profile=profile,
+            source_networks=source_network or None,
+            destination_networks=destination_network or None,
+            services=service or None,
+            users=user or None,
+            application_objects=application or None,
+            description=description,
+            ip_family=ip_family,
+            interface=interface,
+            dscp_marking=dscp,
+            healthcheck=healthcheck,
+        )
+    except ValueError as exc:
+        raise _fail(str(exc), EXIT_CONFIG)
+    _execute(ctx, xb.build_set(routing.SDWAN_ROUTE_ENTITY, fields, "update" if update else "add"))
+
+
+@sdwan_route_app.command("list")
+def sdwan_route_list(
+    ctx: typer.Context,
+    name: Optional[str] = typer.Option(None, "--name", help="Filtra por Name (criteria like)."),
+):
+    """Lista as rotas SD-WAN."""
+    block = (
+        xb.build_get(routing.SDWAN_ROUTE_ENTITY, "Name", name, "like")
+        if name
+        else xb.build_get(routing.SDWAN_ROUTE_ENTITY)
+    )
+    _execute(ctx, block)
+
+
+@sdwan_route_app.command("delete")
+def sdwan_route_delete(ctx: typer.Context, name: str = typer.Argument(..., help="Name da rota.")):
+    """Remove uma rota SD-WAN pelo Name."""
+    _execute(ctx, xb.build_remove(routing.SDWAN_ROUTE_ENTITY, name))
 
 
 # ----------------------------------------------------------------------
