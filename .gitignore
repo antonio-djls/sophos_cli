@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+dist/
+build/
+.pytest_cache/
+# configuração local pode conter credenciais
+sophosfw.yaml
+inventory.json
+.claude/settings.local.json

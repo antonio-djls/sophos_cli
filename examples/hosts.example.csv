@@ -1,0 +1,6 @@
+name,ip,network,mask,start_ip,end_ip,ip_list,ip_family,groups
+Server1,10.0.0.5,,,,,,,
+Server2,10.0.0.6,,,,,,,
+LAN-Filial01,,192.168.10.0,255.255.255.0,,,,,
+Faixa-DHCP,,,,10.0.0.100,10.0.0.200,,,
+Lista-DNS,,,,,,8.8.8.8;1.1.1.1,,
